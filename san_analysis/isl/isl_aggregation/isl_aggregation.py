@@ -26,7 +26,7 @@ def isl_aggregated(fabric_labels_df, switch_params_aggregated_df,
     # outer join of isl + ifl with trunk DataFrames 
     isl_aggregated_df = trunk_isl_join(isl_df, trunk_df)
     # number isl links
-    isl_aggregated_df = number_isl(isl_aggregated_df)
+    isl_aggregated_df = number_isl(isl_aggregated_df, trunk_df)
     # add information for each isl port
     isl_aggregated_df, fcredge_df = port_level_join(isl_aggregated_df, fcredge_df, switchshow_df, portshow_df, 
                                                     portcfgshow_df, sfpshow_df, lsdb_df, pattern_dct)
@@ -87,12 +87,26 @@ def trunk_isl_join(isl_df, trunk_df):
     return isl_aggregated_df
 
 
-def number_isl(isl_aggregated_df):
+def number_isl(isl_aggregated_df, trunk_df):
     """Function to number ISL links"""
 
+    # after trunk_isl_join function rows in isl_aggregated_df might be in diffreent order within trunking group
+    # this is reason why ffill method might number isl's incorrectly
+    # so we need first to number salve isl's in trunk_df based on master isl's ISL_number in isl_aggregated_df and then copy back all ISL_numbers to the isl_aggregated_df
+    if not trunk_df.empty:
+        # copy master ISL numbers to the trunk_df
+        trunk_cp_df = dfop.dataframe_fillna(trunk_df, isl_aggregated_df, join_lst=['switchWwn', 'portIndex'], filled_lst=['ISL_number'])
+        # assign master ISL numbers to the slave isl's in the same trunk
+        trunk_cp_df['ISL_number'] = trunk_cp_df['ISL_number'].ffill()
+        # drop 'ifl' tags from ISL_number column copied from isl_aggregated_df to not copy back 'ifl' tags
+        if trunk_cp_df['ISL_number'].notna().any():
+            mask_ifl = trunk_cp_df['ISL_number'].str.contains('ifl', case=False, na=False)
+            trunk_cp_df.loc[mask_ifl, 'ISL_number'] = np.nan
+        # copy back slave ISL number to the isl_aggregated_df
+        isl_aggregated_df = dfop.dataframe_fillna(isl_aggregated_df, trunk_cp_df, join_lst=['switchWwn', 'portIndex'], filled_lst=['ISL_number'])
+    
+    # depricated method numbering slave isl's. left for consistency
     # add ISL number in case of trunk presence and remove ifl tag
-    # isl_aggregated_df['ISL_number'].ffill(inplace=True)
-    # isl_aggregated_df['ISL_number'].fillna(method='ffill', inplace=True) depricated method
     isl_aggregated_df['ISL_number'] = isl_aggregated_df['ISL_number'].ffill()
     
     if isl_aggregated_df['ISL_number'].notna().any():

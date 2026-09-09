@@ -93,6 +93,7 @@ def search_brocade_pairs(switch_params_aggregated_df, portshow_aggregated_df, fc
     sw_brocade_wwn_name_match_sr = create_wwn_name_match_series(switch_pair_brocade_df)
     # find devices connected to Brocade switches
     brocade_connected_devices_df = find_sw_brocade_connected_devices(portshow_aggregated_df)
+
     # find switch pairs with highest connected device match
     switch_pair_brocade_df[sw_pair_columns] = switch_pair_brocade_df.apply(
         lambda series: find_nonzero_device_connected_switch_pair(

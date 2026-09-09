@@ -1,7 +1,7 @@
 """Module to format worksheet in report excel file"""
 
 import openpyxl
-from openpyxl.styles import Alignment, Font
+from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 
@@ -102,3 +102,28 @@ def add_header_filter(workbook, sheet_title, header_row_num: int=3):
     worksheet = workbook[sheet_title]
     FullRange = "A" + str(header_row_num) + ":" + get_column_letter(worksheet.max_column) + str(worksheet.max_row)
     worksheet.auto_filter.ref = FullRange
+
+
+def color_cell_in_excel(file_path, sheet_name, cell_address, color='FFA500'):
+    """
+    Окрашивает указанную ячейку в Excel файле в выбранный цвет.
+    
+    :param file_path: путь к Excel файлу
+    :param sheet_name: название листа
+    :param cell_address: адрес ячейки, например, 'B2'
+    :param color: шестнадцатичный код цвета (по умолчанию оранжевый 'FFA500')
+    """
+    # Загружаем рабочую книгу
+    workbook = openpyxl.load_workbook(filename=file_path)
+    
+    # Выбираем лист
+    sheet = workbook[sheet_name]
+    
+    # Создаём стиль заливки
+    fill = PatternFill(start_color=color, end_color=color, fill_type='solid')
+    
+    # Применяем залив к ячейке
+    sheet[cell_address].fill = fill
+    
+    # Сохраняем изменения
+    workbook.save(filename=file_path)

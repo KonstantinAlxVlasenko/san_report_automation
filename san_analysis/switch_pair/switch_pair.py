@@ -80,7 +80,11 @@ def switch_pair_analysis(switch_params_aggregated_df, portshow_aggregated_df, fc
                     file_path = report.dataframe_to_excel(switch_pair_df, sheet_title, project_constants_lst, force_flag=True)
                     file_name = os.path.basename(file_path)
                     file_directory = os.path.dirname(file_path)
-                    print(f"\nPut REQUIRED to be changed switch wwn to switchWwn_pair_MANUAL column of the '{file_name}' file, '{sheet_title}' sheet in\n'{file_directory}' directory")
+                    # colour 'switch_Wwn' and 'switchWwn_pair_MANUAL' header
+                    report.color_cell_in_excel(file_path, sheet_title, cell_address='H3', color='FFB347')
+                    report.color_cell_in_excel(file_path, sheet_title, cell_address='U3')
+                    print(f"\nTo create or correct switch pair copy wwn from 'switchWwn' to 'switchWwn_pair_MANUAL' column of the '{file_name}' file, '{sheet_title}' sheet in\n'{file_directory}' directory")
+                    print(f"Note: In each row Wwns in 'switchWwn' and 'switchWwn_pair_MANUAL' columns cannot be identical.")
                     print('ATTN! CLOSE file after changes were made\n')
                     reply = meop.reply_request("When finish enter 'yes': ", ['yes'])
                     if reply == 'y':
@@ -88,6 +92,9 @@ def switch_pair_analysis(switch_params_aggregated_df, portshow_aggregated_df, fc
                             reply = meop.reply_request('Have you closed the file? (y)es/(n)o: ', ['y'])
                         print('\n')
                         switch_pair_df = sfop.dataframe_import(sheet_title, max_title, init_file = file_path, header = 2)
+                        # set switch pairing type to manual for switch pairs with manual pairing
+                        mask_switch_pair_wwn_notna = switch_pair_df['switchWwn_pair_MANUAL'].notna()
+                        switch_pair_df.loc[mask_switch_pair_wwn_notna, 'Switch_pairing_type'] = 'manual'
                         copy_unchanged_paired_wwns(switch_pair_df)
                         switch_pair_df = update_switch_pair_dataframe(switch_pair_df)
                         switch_pair_df = dfop.drop_column_if_all_na(switch_pair_df, 'switchName_pair_by_labels')
@@ -150,7 +157,8 @@ def show_switch_wwn_pair_summary(switch_pair_df):
 def copy_unchanged_paired_wwns(switch_pair_df):
     """Function to fill manual switchWwn pair with one derived from auto calculations"""
 
-    switch_pair_df['switchWwn_pair_MANUAL'].fillna(switch_pair_df['switchWwn_pair'], inplace=True)
+    # switch_pair_df['switchWwn_pair_MANUAL'].fillna(switch_pair_df['switchWwn_pair'], inplace=True)
+    switch_pair_df['switchWwn_pair_MANUAL'] = switch_pair_df['switchWwn_pair_MANUAL'].fillna(switch_pair_df['switchWwn_pair'])
     switch_pair_df.drop(columns=['switchWwn_pair'], inplace=True)
     switch_pair_df.rename(columns={'switchWwn_pair_MANUAL': 'switchWwn_pair'}, inplace=True)
 
