@@ -17,3 +17,4 @@ v0.951 - Timezone parsing added to the logtime regex (FOS 9.x)
 07.05.2026 version 1.002 - switch wwn 00:00:00:00:00:00:00:00 detection
 13.05.2026 version 1.003 - switch wwn pair coloured header
 09.09.2026 version 1.004 - slave ISL numbering approach changed
+25.11.2026 version 1.005 - oui from wwpn correction, hitachi port exctraction from wwpn

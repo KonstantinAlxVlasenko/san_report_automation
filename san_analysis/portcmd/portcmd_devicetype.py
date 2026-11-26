@@ -20,11 +20,69 @@ def oui_join(portshow_aggregated_df, oui_df, switchshow_ports_df):
     portshow_aggregated_df = dfop.dataframe_fillna(portshow_aggregated_df, switchshow_ports_df, join_lst=['switchWwn', 'slot', 'port'],
                                                     filled_lst=['Connected_portWwn_switchshow_filled'])
     # extract oui from WWNp
-    portshow_aggregated_df['Connected_oui'] = portshow_aggregated_df['Connected_portWwn_switchshow_filled'].str.slice(start=6, stop=14)    
+    # portshow_aggregated_df['Connected_oui'] = portshow_aggregated_df['Connected_portWwn_switchshow_filled'].str.slice(start=6, stop=14)
+    portshow_aggregated_df['Connected_oui'] = portshow_aggregated_df['Connected_portWwn_switchshow_filled'].apply(extract_oui)    
     # add device types from oui DataFrame
     oui_df.dropna(subset=['Connected_oui'], inplace=True)
     portshow_aggregated_df = portshow_aggregated_df.merge(oui_df, how = 'left', on = ['Connected_oui'])
     return portshow_aggregated_df
+
+
+
+def extract_oui(wwn: str | None) -> str | None:
+  """Extracts the Organizationally Unique Identifier (OUI) from a World Wide Name (WWN).
+
+    Supports standard 64-bit and 128-bit WWN formats based on their Network
+    Address Authority (NAA) identifier:
+      - NAA 1 & 2 (IEEE Standard / Extended): OUI is located at characters 4:10.
+      - NAA 5 & 6 (IEEE Registered / Extended): OUI is located at characters 1:7.
+
+    Args:
+        wwn: A string representing the WWN (e.g., '50:0a:09:85:80:b2:15:8d' or
+          '21-00-00-24-ff-12-34-56'), or None / NaN.
+
+    Returns:
+        The 3-byte OUI formatted as uppercase colon-separated hex pairs
+        (e.g., '00:A0:98'), or None if the input is missing, invalid, or uses
+        an unsupported NAA format.
+    """
+  # Проверяем, не является ли значение пустым (None, np.nan, pd.NA).
+  # Это защищает код от ошибок при обработке пропусков в колонке DataFrame.
+  if pd.isna(wwn):
+    return None
+
+  # Приводим значение к строке, удаляем двоеточия, дефисы и крайние пробелы,
+  # а затем переводим все буквы в нижний регистр (например, '50:0a:...' -> '500A...').
+  clean = str(wwn).replace(':', '').replace('-', '').strip().lower()
+
+  # Проверяем минимальную длину очищенной строки.
+  # Для извлечения OUI в форматах NAA 1/2 нам нужно минимум 10 первых символов (5 байт).
+  if len(clean) < 10:
+    return None
+
+  # Берем самый первый символ (старший полубайт) — он определяет тип формата NAA
+  # (Network Address Authority), от которого зависит, где именно спрятан OUI.
+  naa = clean[0]
+
+  # Для форматов NAA 5 и 6 (например, NetApp '500A098...') OUI сдвинут на 1 символ вправо
+  # и занимает 6 символов со 2-го по 7-й включительно (индексы от 1 до 7 не включительно).
+  if naa in ('5', '6'):
+    oui_raw = clean[1:7]
+
+  # Для классических форматов NAA 1 и 2 (например, QLogic '21000024FF...') первые 2 байта
+  # (4 символа) заняты префиксом, а OUI идет с 5-го по 10-й символ (индексы от 4 до 10).
+  elif naa in ('1', '2'):
+    oui_raw = clean[4:10]
+
+  # Если встретился нестандартный или локально заданный префикс (не 1, 2, 5 или 6),
+  # корректно выделить OUI по стандартным правилам невозможно — возвращаем None.
+  else:
+    return None
+
+  # Разбиваем 6 полученных шестнадцатеричных символов на 3 пары (по 1 байту)
+  # и склеиваем их через двоеточие в привычный вид 'XX:XX:XX'.
+  return f'{oui_raw[0:2]}:{oui_raw[2:4]}:{oui_raw[4:6]}'
+
 
 
 def type_check(series, switches_oui, blade_servers_df, synergy_servers_df):

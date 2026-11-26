@@ -106,9 +106,11 @@ def number_isl(isl_aggregated_df, trunk_df):
         isl_aggregated_df = dfop.dataframe_fillna(isl_aggregated_df, trunk_cp_df, join_lst=['switchWwn', 'portIndex'], filled_lst=['ISL_number'])
     
     # depricated method numbering slave isl's. left for consistency
-    # add ISL number in case of trunk presence and remove ifl tag
-    isl_aggregated_df['ISL_number'] = isl_aggregated_df['ISL_number'].ffill()
-    
+    # add ISL number in case of trunk presence
+    if isl_aggregated_df['ISL_number'].isna().any():
+        isl_aggregated_df['ISL_number'] = isl_aggregated_df['ISL_number'].ffill()
+
+    # remove ifl tag which was set to avoid numbering ifl as isl
     if isl_aggregated_df['ISL_number'].notna().any():
         mask_ifl = isl_aggregated_df['ISL_number'].str.contains('ifl', case=False, na=False)
         isl_aggregated_df.loc[mask_ifl, 'ISL_number'] = np.nan

@@ -1,7 +1,24 @@
 """Module contains functions related to storage connections"""
 
-
+import pandas as pd
 import utilities.dataframe_operations as dfop
+
+
+
+# Словарь кодов моделей Hitachi (5-й байт WWN)
+HITACHI_MODELS = {
+    '04': ('USP / NSC', 'enterprise', ''),
+    '05': ('USP V / VM', 'enterprise', ''),
+    '06': ('VSP (G1000-gen0)', 'enterprise', ''),
+    '07': ('VSP G1000 / G1500 / F1500', 'enterprise', ''),
+    '08': ('HUS VM', 'midrange', '2'),
+    '10': ('VSP G200 / G400 / G600 / G800', 'midrange', '4'),
+    '11': ('VSP F400 / F600 / F800', 'midrange', '4'),
+    '12': ('VSP G350 / G370 / G700 / G900 / E-series', 'midrange', '4'),
+    '13': ('VSP F350 / F370 / F700 / F900', 'midrange', '4'),
+    '14': ('VSP 5100 / 5500 / 5200 / 5600', 'enterprise', '5'),
+    '15': ('VSP E590 / E790 / E990 / E1090', 'midrange', '4'),
+}
 
 
 def storage_3par_fillna(portshow_aggregated_df, system_3par_df, port_3par_df):
@@ -148,5 +165,78 @@ def filter_empty_storage_ports(portshow_aggregated_df, storage_type: str):
     return storage_ports_df
 
 
+def parse_hitachi_wwn_full(wwn: str | None) -> pd.Series:
+  """Извлекает модель, серийный номер и FE-порт из WWN Hitachi Vantara (OUI 00:60:E8)."""
+  if pd.isna(wwn):
+    return pd.Series([None, None, None])
+
+  clean = str(wwn).replace(':', '').replace('-', '').strip().upper()
+
+  if len(clean) != 16 or not clean.startswith('50060E8'):
+    return pd.Series([None, None, None])
+
+  try:
+    model_code = clean[8:10]
+    model_name, arch_type, serial_prefix = HITACHI_MODELS.get(
+        model_code, (f'Unknown Hitachi (0x{model_code})', 'midrange', '')
+    )
+
+    serial_5digits = f'{int(clean[10:14], 16):05d}'
+    full_serial = (
+        f'{serial_prefix}{serial_5digits}' if serial_prefix else serial_5digits
+    )
+
+    port_byte = clean[14:16]
+    high_nibble = int(port_byte[0], 16)
+    low_nibble = int(port_byte[1], 16)
+
+    if arch_type == 'midrange':
+      port_name = f"CL{high_nibble + 1}-{chr(ord('A') + low_nibble)}"
+    else:
+      port_name = f"{high_nibble + 1}{chr(ord('A') + low_nibble)}"
+
+    return pd.Series([model_name, full_serial, port_name])
+
+  except ValueError:
+    return pd.Series([None, None, None])
 
 
+def extract_hitachi_storage_ports(
+    portshow_aggregated_df: pd.DataFrame,
+    wwn_col: str = 'Connected_portWwn',
+) -> pd.DataFrame:
+  """Фильтрует порты СХД Hitachi из общего датафрейма портов коммутаторов и извлекает их атрибуты.
+
+    Args:
+        portshow_aggregated_df: Исходный DataFrame со сводной информацией по
+          портам FC-коммутаторов.
+        wwn_col: Название колонки с WWN подключенного устройства (по умолчанию
+          'Connected_portWwn_switchshow_filled').
+
+    Returns:
+        Новый DataFrame, содержащий только строки с портами Hitachi и
+        добавленные колонки ['Device_Model', 'Device_SN', 'Device_Port'].
+    """
+  # Работаем с копией, чтобы не изменять исходный portshow_aggregated_df
+  hitachi_df = filter_empty_storage_ports(portshow_aggregated_df, storage_type='HITACHI')
+
+  target_cols = ['Device_Model', 'Device_SN', 'Device_Port']
+
+  # Применяем парсер WWN ко всей колонке
+  parsed_df = hitachi_df[wwn_col].apply(parse_hitachi_wwn_full)
+  parsed_df.columns = target_cols
+
+  # Если в исходном датафрейме уже есть эти колонки, аккуратно обновляем/добавляем их
+  for col in target_cols:
+    hitachi_df[col] = parsed_df[col]
+
+  # Отфильтровываем все строки, где не определилась модель (т.е. все порты, кроме Hitachi)
+  storage_ports_hitachi_df = hitachi_df[hitachi_df['Device_Model'].notna()].copy()
+#   # Сбрасываем индекс для аккуратной нумерации строк в итоговом датафрейме
+#   storage_ports_hitachi_df.reset_index(drop=True)
+  
+  # add extacted and constructed 'Device_Port' to the aggregated port DataFrame
+  portshow_aggregated_df = dfop.dataframe_fillna(portshow_aggregated_df, storage_ports_hitachi_df, 
+                                                   join_lst=['Fabric_name', 'Fabric_label', 'Connected_portWwn'], 
+                                                   filled_lst=target_cols)
+  return portshow_aggregated_df
